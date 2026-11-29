@@ -1,0 +1,13 @@
+begin;
+create table public.customer_profiles(id uuid primary key references auth.users(id),display_name text,created_at timestamptz not null default now());
+create table public.orders(id uuid primary key default gen_random_uuid(),customer_id uuid not null references public.customer_profiles(id),status text not null default 'pending' check(status in ('pending','paid','fulfilled','cancelled','refunded')),currency text not null check(currency ~ '^[A-Z]{3}$'),total_minor bigint not null check(total_minor>=0),created_at timestamptz not null default now());
+create table public.order_items(id uuid primary key default gen_random_uuid(),order_id uuid not null references public.orders(id),variant_id uuid not null references public.product_variants(id),quantity integer not null check(quantity>0),unit_price_minor bigint not null check(unit_price_minor>=0));
+alter table public.customer_profiles enable row level security;
+alter table public.orders enable row level security;
+alter table public.order_items enable row level security;
+revoke all on public.customer_profiles,public.orders,public.order_items from anon,authenticated;
+grant select on public.customer_profiles,public.orders,public.order_items to authenticated;
+create policy own_profile on public.customer_profiles for select to authenticated using(id=auth.uid());
+create policy own_orders on public.orders for select to authenticated using(customer_id=auth.uid());
+create policy own_items on public.order_items for select to authenticated using(exists(select 1 from public.orders o where o.id=order_id and o.customer_id=auth.uid()));
+commit;
